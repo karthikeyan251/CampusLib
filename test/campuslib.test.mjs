@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -10,7 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 test('CampusLib workflow across student, librarian, and admin accounts',async t=>{
   const directory=mkdtempSync(join(tmpdir(),'campuslib-'));
   const dbPath=join(directory,'test.sqlite');
-  const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,DEMO:'1',DB_PATH:dbPath,PORT:'0',HOST:'127.0.0.1',DISABLE_CRON:'1',SECURE_COOKIES:'0',SMTP_URL:'',RAZORPAY_KEY_ID:''}});
+  const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,CAMPUSLIB_TEST_FIXTURES:'1',LIBRARIAN_PASSWORD:'LibrarianTest!1',ADMIN_PASSWORD:'AdminTest!1',DB_PATH:dbPath,PORT:'0',HOST:'127.0.0.1',DISABLE_CRON:'1',SECURE_COOKIES:'0',SMTP_URL:'',RAZORPAY_KEY_ID:''}});
   let stderr='',sql;
   child.stderr.on('data',chunk=>stderr+=chunk);
   t.after(async()=>{
@@ -46,10 +46,12 @@ test('CampusLib workflow across student, librarian, and admin accounts',async t=
     };
   }
   const anonymous=client(),student=client(),staff=client(),admin=client(),second=client(),third=client();
-  const signIn=(request,role)=>request('/api/login','POST',{email:role+'@campus.test',password:'CampusDemo!26'});
-  const register=(request,roll)=>request('/api/register','POST',{email:roll+'@campus.test',password:'CampusDemo!29',roll,name:roll,department:'History',year:3,role:'admin'});
+  const signIn=(request,role)=>request('/api/login','POST',{email:role==='student'?'student@campus.test':role+'@gmail.com',password:{student:'CampusDemo!26',librarian:'LibrarianTest!1',admin:'AdminTest!1'}[role],role});
+  const register=(request,roll)=>request('/api/register','POST',{email:roll+'@campus.test',password:'CampusDemo!29',roll,name:roll,department:'History',year:3,role:'student'});
   assert.match(await anonymous('/'),/CampusLib/);
   await anonymous('/api/catalog','GET',null,401);
+  await anonymous('/api/login','POST',{email:'admin@gmail.com',password:'AdminTest!1',role:'student'},401);
+  await anonymous('/api/register','POST',{email:'newadmin@campus.test',roll:'NEWADMIN',name:'New Admin',year:2,department:'History',password:'ValidTest!1',role:'admin'},403);
   await signIn(student,'student');
   await signIn(staff,'librarian');
   await signIn(admin,'admin');
@@ -111,9 +113,9 @@ test('CampusLib workflow across student, librarian, and admin accounts',async t=
   await admin('/api/students/'+registered.id,'PATCH',{blocked:true});
   await second('/api/me','GET',null,401);
   await admin('/api/students/'+registered.id,'PATCH',{blocked:false});
-  await second('/api/login','POST',{email:'CL102@campus.test',password:'CampusDemo!29'});
+  await second('/api/login','POST',{email:'CL102@campus.test',password:'CampusDemo!29',role:'student'});
   const secondDevice=client();
-  await secondDevice('/api/login','POST',{email:'CL102@campus.test',password:'CampusDemo!29'});
+  await secondDevice('/api/login','POST',{email:'CL102@campus.test',password:'CampusDemo!29',role:'student'});
   await second('/api/logout-all','POST');
   await secondDevice('/api/me','GET',null,401);
 });

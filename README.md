@@ -1,34 +1,21 @@
-﻿# CampusLib
+# CampusLib
 
 CampusLib is a local web application for a campus library. Students can find and reserve books, library staff can issue and return them, and administrators can manage student access and view reports.
 
-## Run the demo
+## Run CampusLib
 
-Install Node.js 24 or newer. Extract the project, open PowerShell in the CampusLib folder, and run:
+Install Node.js 24 or newer. Open PowerShell in the CampusLib folder and run:
 
 ```powershell
+Copy-Item .env.example .env
+# Set LIBRARIAN_PASSWORD and ADMIN_PASSWORD privately in .env.
 npm.cmd ci
-npm.cmd run demo
+npm.cmd start
 ```
 
-Open [CampusLib](http://localhost:3000). Use the **Student**, **Librarian**, or **Admin** button on the sign-in page to open an account with sample data. The buttons use these accounts:
+Open [CampusLib](http://localhost:3000). Select a role before signing in. Students can choose **Create student account** and enter their own details. The librarian signs in as `librarian@gmail.com` and the admin signs in as `admin@gmail.com`, using the passwords configured on the server. Use **Back** to change roles.
 
-| Role | Email | What to try |
-| --- | --- | --- |
-| Student | student@campus.test | Find a book, check due dates, or view the sample ₹6 fine |
-| Librarian | librarian@campus.test | Issue a book, return a loan, or mark a fine as paid |
-| Admin | admin@campus.test | View reports, export CSV, check the activity log, or block a student |
-
-All three demo accounts use the password `CampusDemo!26`. The demo creates twelve books and sample transactions on an empty database. Your changes persist in `data/campuslib.sqlite`.
-
-## Walk through a real library workflow
-
-1. Sign in as **Student**. Search for `Atmoic` to see typo-tolerant search match *Atomic Habits*. Search for *The Pragmatic Programmer* to see a copy already on loan.
-2. In the same student session, open **Overview** to see the current loan and its due date, a previous return, and the ₹6 fine.
-3. Sign in as **Librarian** in a separate browser profile or private window. In **Circulation**, click **Issue book** and enter student roll `CL24017` and ISBN `9780735211292`. The loan is due in 14 days. Open the student's overview again to see the new loan.
-4. Return the book as the librarian. The app calculates any late fee and applies the selected return condition. Mark the sample ₹6 fine paid to make a PDF receipt available to the student.
-5. Register another student in a separate session to test a reservation on *The Pragmatic Programmer* while its only copy is on loan. Returning the copy makes it available to that student and creates an in-app notification.
-6. Sign in as **Admin**, open **Reports**, and export the CSV. Check **Activity Log** for the actions recorded during the walkthrough.
+The sample catalog contains twelve books when `SEED_CATALOG=1` and the database is empty. Local changes persist in `data/campuslib.sqlite`.
 
 ## Features by area
 
@@ -51,7 +38,7 @@ Copy `.env.example` to `.env` and edit it for your setup. Run `npm.cmd start` to
 - **Google Books.** Click **Look up ISBN** on the Add or Edit Book form. This needs internet access. Set `GOOGLE_BOOKS_KEY` if needed for your API quota. [Google Books API documentation](https://developers.google.com/books/docs/v1/using)
 - **Razorpay.** Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` with test credentials and enable capture in the Razorpay test dashboard. Checkout verifies the signature and captured payment before updating the fine. [Razorpay Standard Checkout](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/)
 - **ISBN scanning.** A USB scanner can type an ISBN into the issue or return search field. The camera buttons require a browser with BarcodeDetector and camera permission. Return scanning finds matching active loans so staff can choose the right borrower.
-- **Fresh library.** Set `DEMO=0` and use a new `DB_PATH`. To create a staff account on startup, set `STAFF_EMAIL`, `STAFF_PASSWORD`, `STAFF_ROLE` and optionally `STAFF_NAME`. Change the staff variables to create another account and restart. Use a stable random `JWT_SECRET` for sessions across restarts.
+- **Fresh library.** Set `SEED_CATALOG=0` and use a new `DB_PATH`. To create a staff account on startup, set `STAFF_EMAIL`, `STAFF_PASSWORD`, `STAFF_ROLE` and optionally `STAFF_NAME`. Change the staff variables to create another account and restart. Use a stable random `JWT_SECRET` for sessions across restarts.
 
 ## How the code fits together
 
@@ -69,6 +56,6 @@ Run `npm.cmd test` for the integration test. It starts a temporary database and 
 
 The repository contains a Render Blueprint in `render.yaml`. In a Render workspace, choose **New → Blueprint** and connect this GitHub repository. The Blueprint starts the Node.js server with HTTPS-only cookies and a generated JWT secret. Render supplies the public origin through `RENDER_EXTERNAL_URL`.
 
-This configuration is for a public portfolio demo with known sample accounts. It uses an in-memory SQLite database that resets when the service restarts. Keep real student data and external integration credentials out of this demo. A persistent deployment requires a separate configuration with demo mode disabled and a persistent disk or database. Render's free services can also sleep after inactivity, so the first request may take about a minute.
+Set `LIBRARIAN_PASSWORD` and `ADMIN_PASSWORD` in the Render service environment to enable the fixed staff accounts. Keep these passwords out of Git. Students create their own accounts. It uses an in-memory SQLite database that resets when the service restarts. Keep real student data and external integration credentials out of this demo. A persistent deployment requires a separate configuration with a persistent disk or database. Render's free services can also sleep after inactivity, so the first request may take about a minute.
 
 [Render Blueprint documentation](https://render.com/docs/blueprint-spec) · [Free service limits](https://render.com/docs/free)

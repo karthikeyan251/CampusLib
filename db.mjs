@@ -1,4 +1,4 @@
-﻿import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import bcrypt from 'bcryptjs';
@@ -43,15 +43,18 @@ export function transaction(fn) {
 }
 export const day = 86_400_000;
 export function seed() {
-  if (process.env.DEMO !== '1' || one('SELECT id FROM users LIMIT 1')) return;
+  const fixtures=process.env.CAMPUSLIB_TEST_FIXTURES==='1';
+  if ((!fixtures && process.env.SEED_CATALOG!=='1') || one('SELECT id FROM books LIMIT 1')) return;
   transaction(() => {
     const now = Date.now();
-    const hash = bcrypt.hashSync('CampusDemo!26',12);
-    for (const [email, role, name, roll, dept, year] of [
-      ['student@campus.test','student','Alex Morgan','CL24017','Computer Science',2],
-      ['librarian@campus.test','librarian','Jamie Lee',null,'Library Services',null],
-      ['admin@campus.test','admin','Sam Rivera',null,'Administration',null]
-    ]) run('INSERT INTO users(email,password,role,name,roll,department,year) VALUES(?,?,?,?,?,?,?)',email,hash,role,name,roll,dept,year);
+    if (fixtures) {
+      const hash = bcrypt.hashSync('CampusDemo!26',12);
+      for (const [email, role, name, roll, dept, year] of [
+        ['student@campus.test','student','Alex Morgan','CL24017','Computer Science',2],
+        ['librarian@campus.test','librarian','Jamie Lee',null,'Library Services',null],
+        ['admin@campus.test','admin','Sam Rivera',null,'Administration',null]
+      ]) run('INSERT INTO users(email,password,role,name,roll,department,year) VALUES(?,?,?,?,?,?,?)',email,hash,role,name,roll,dept,year);
+    }
     for (const book of [
       ['The Design of Everyday Things','Don Norman','9780465050659','Design','B-04',3,2013],
       ['Atomic Habits','James Clear','9780735211292','Self Development','C-12',5,2018],
@@ -67,6 +70,7 @@ export function seed() {
       ['Algorithms','Robert Sedgewick & Kevin Wayne','9780321573513','Technology','A-08',1,2011]
     ]) run('INSERT INTO books(title,author,isbn,category,shelf,copies,year,created) VALUES(?,?,?,?,?,?,?,?)',...book,now);
     run('UPDATE books SET reference=1 WHERE id=12');
+    if (!fixtures) return;
     run('INSERT INTO loans(student,book,issued,due) VALUES(1,7,?,?)',now-12*day,now+2*day-1000);
     run('INSERT INTO loans(student,book,issued,due,returned) VALUES(1,4,?,?,?)',now-22*day,now-8*day,now-5*day);
     run('INSERT INTO fines(loan,amount) VALUES(2,6)');

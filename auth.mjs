@@ -1,4 +1,4 @@
-﻿import { createHmac, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { one, run, transaction, day } from './db.mjs';
 
@@ -50,10 +50,10 @@ export function logout(req,res,user,everywhere=false) {
   res.setHeader('Set-Cookie',[cookie('campus_access','',0),cookie('campus_refresh','',0)]);
 }
 export const emailAddress = email => String(email || '').trim().toLowerCase();
-export async function login(email,password) {
+export async function login(email,password,role) {
   const user = one('SELECT * FROM users WHERE email=?',emailAddress(email));
   const valid = await bcrypt.compare(String(password || ''),user?.password || dummy);
-  if (!valid || !user || user.blocked) fail('Email or password is incorrect, or the account is blocked.',401);
+  if (!valid || !user || user.blocked || user.role!==role) fail('Email or password is incorrect, or the account is blocked.',401);
   return profile(user.id);
 }
 export function passwordHash(password) {

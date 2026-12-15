@@ -1,4 +1,4 @@
-﻿import { createServer } from 'node:http';
+import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { all,one,run,transaction,seed } from './db.mjs';
 import { identity,session,refresh,logout,login,profile,passwordHash,createReset,resetPassword,emailAddress,fail } from './auth.mjs';
@@ -6,6 +6,12 @@ import { issue,returnLoan,renew,reserve,cancel,advance,audit,maintain,stock } fr
 import { catalog,saveBook,archive,importBooks,field,integer,isbnValue,dashboard,reports } from './models.mjs';
 import { smtp,mail,schedule,paymentOrder,confirmPayment,googleBook,receipt } from './integrations.mjs';
 
+const roles=new Set(['student','librarian','admin']);
+const fixedStaff=[
+  {role:'librarian',email:'librarian@gmail.com',name:'Librarian',password:process.env.LIBRARIAN_PASSWORD},
+  {role:'admin',email:'admin@gmail.com',name:'Administrator',password:process.env.ADMIN_PASSWORD}
+];
+const reservedStaffEmails=new Set(fixedStaff.map(account=>account.email));
 const publicUrl=process.env.APP_URL || process.env.RENDER_EXTERNAL_URL;
 const routes=[];
 const add=(method,path,role,handler)=>routes.push({method,pattern:new RegExp('^/api'+path.replaceAll(':id','(?<id>\\d+)')+'$'),role,handler});
@@ -44,10 +50,12 @@ async function body(req) {
   } catch { fail('Expected a JSON object.'); }
 }
 const userFields=b=>({name:field(b.name,'name',100),department:field(b.department,'department',100),year:integer(b.year,1,10,'year of study')});
-add('GET','/config',null,()=>({demo:process.env.DEMO==='1',payments:Boolean(process.env.RAZORPAY_KEY_ID?.startsWith('rzp_test_') && process.env.RAZORPAY_KEY_SECRET),email:Boolean(smtp)}));
+add('GET','/config',null,()=>({payments:Boolean(process.env.RAZORPAY_KEY_ID?.startsWith('rzp_test_') && process.env.RAZORPAY_KEY_SECRET),email:Boolean(smtp)}));
 add('POST','/register',null,async ({b,res})=>{
   const email=emailAddress(b.email),roll=field(b.roll,'roll number',40).toUpperCase();
   if (email.length>254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail('Enter a valid email address.');
+  if (b.role!=='student') fail('Only students can create an account.',403);
+  if (reservedStaffEmails.has(email)) fail('This email is reserved for a library staff account.',409);
   const fields=userFields(b);
   const hash=await passwordHash(b.password);
   return transaction(()=>{
@@ -59,7 +67,9 @@ add('POST','/register',null,async ({b,res})=>{
   });
 });
 add('POST','/login',null,async ({b,res})=>{
-  const user=await login(b.email,b.password);
+  if (!roles.has(b.role)) fail('Choose a role to sign in.');
+  if (process.env.CAMPUSLIB_TEST_FIXTURES!=='1' && ['student@campus.test','librarian@campus.test','admin@campus.test'].includes(emailAddress(b.email))) fail('Email or password is incorrect, or the account is blocked.',401);
+  const user=await login(b.email,b.password,b.role);
   audit(user,'account.login',{});
   return session(res,user);
 });
@@ -71,7 +81,7 @@ add('POST','/logout-all','any',({req,res,user})=>{
 });
 add('POST','/forgot',null,async ({b})=>{
   if (!smtp) fail('Password-reset email is disabled. Configure SMTP first.',503);
-  const reset=createReset(b.email);
+  const reset=reservedStaffEmails.has(emailAddress(b.email)) ? undefined : createReset(b.email);
   if (reset) {
     const url=new URL(publicUrl || 'http://localhost:'+port);
     url.searchParams.set('reset',reset.token);
@@ -158,6 +168,23 @@ add('GET','/reports.csv','admin',({res})=>{
 const assets={'/':['index.html','text/html'], '/app.js':['app.js','text/javascript'], '/styles.css':['styles.css','text/css'], '/logo.svg':['logo.svg','image/svg+xml']};
 const port=Number(process.env.PORT || 3000);
 seed();
+for (const account of fixedStaff) {
+  if (!account.password) continue;
+  const existing=one('SELECT * FROM users WHERE email=?',account.email);
+  if (existing && existing.role!==account.role) throw new Error('A reserved staff email belongs to a different role.');
+  if (existing && await login(account.email,account.password,account.role).catch(error=>{
+    if (error.status!==401) throw error;
+    return null;
+  })) continue;
+  const hash=await passwordHash(account.password);
+  transaction(()=>{
+    if (existing) {
+      run('UPDATE users SET password=? WHERE id=?',hash,existing.id);
+      run('DELETE FROM sessions WHERE user=?',existing.id);
+      run('DELETE FROM resets WHERE user=?',existing.id);
+    } else run('INSERT INTO users(email,password,role,name) VALUES(?,?,?,?)',account.email,hash,account.role,account.name);
+  });
+}
 if (process.env.STAFF_EMAIL && process.env.STAFF_PASSWORD) {
   const role=process.env.STAFF_ROLE || 'admin';
   if (!['admin','librarian'].includes(role)) throw new Error('STAFF_ROLE must be admin or librarian.');

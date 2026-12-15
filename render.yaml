@@ -11,7 +11,7 @@ services:
         value: "24"
       - key: HOST
         value: 0.0.0.0
-      - key: DEMO
+      - key: SEED_CATALOG
         value: "1"
       - key: DB_PATH
         value: ":memory:"

@@ -1,5 +1,5 @@
-﻿const app=document.querySelector('#app'), modal=document.querySelector('#modal'), toast=document.querySelector('#toast');
-const state={user:null,config:{},view:'catalog',query:new URLSearchParams(),mode:'login',tab:'all',theme:localStorage.getItem('campus-theme') || 'light'};
+const app=document.querySelector('#app'), modal=document.querySelector('#modal'), toast=document.querySelector('#toast');
+const state={user:null,config:{},view:'catalog',query:new URLSearchParams(),mode:'role',role:'',tab:'all',theme:localStorage.getItem('campus-theme') || 'light'};
 document.documentElement.dataset.theme=state.theme;
 const resetToken=new URLSearchParams(location.search).get('reset');
 if(resetToken)state.mode='reset';
@@ -57,9 +57,21 @@ function notice(text,error=false){
 }
 function auth(){
   const mode=state.mode;
+  const labelForRole={student:'Student',librarian:'Librarian',admin:'Admin'};
+  if(mode==='role'){
+    renderAuthCard('Choose your role','Select how you use CampusLib.',
+      '<div class="stack">'+Object.entries(labelForRole).map(([role,label])=>button('auth-role',label,role)).join('')+'</div>');
+    return;
+  }
   const [title,summary,label]={login:['Welcome back','Sign in to access your campus library.','Sign in'],register:['Create an account','Register with your student details.','Create account'],forgot:['Reset your password','Enter the email address on your account.','Send reset link'],reset:['Choose a new password','Enter a new password for your account.','Save password']}[mode];
   const fields=(mode==='register'?field('Full name','name')+field('Roll number','roll')+field('Department','department')+field('Year of study','year','','number','required min="1" max="10"'):'')+(mode!=='reset'?field('Email address','email','','email','required autocomplete="email"'):'')+(mode!=='forgot'?field('Password','password','','password','required autocomplete="'+(mode==='login'?'current-password':'new-password')+'"'):'');
-  app.innerHTML='<main class="auth"><section class="auth-art">'+brand()+'<div><span class="auth-kicker">CAMPUS LIBRARY</span><h1>A little curiosity goes a long way.</h1><p>Discover your next read and keep track of everything you borrow.</p></div><div class="hero-shelves" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></section><section class="auth-main"><div class="auth-card"><h2>'+title+'</h2><p>'+summary+'</p>'+form('auth',fields,label)+'<div class="auth-links">'+(mode==='login'?button('auth-mode','Create student account','register','plain')+button('auth-mode','Forgot password?','forgot','plain'):button('auth-mode','Back to sign in','login','plain'))+'</div>'+(state.config.demo && mode==='login'?'<div class="demo"><strong>Explore the demo</strong><div class="demo-buttons">'+['student','librarian','admin'].map(role=>button('demo',role,role)).join('')+'</div></div>':'')+'</div></section></main>';
+  const links='<div class="auth-links">'+button('auth-back','← Back','','plain')+
+    (mode==='login' && state.role==='student' ? button('auth-mode','Create student account','register','plain') : '')+
+    (mode==='login' && state.role==='student' && state.config.email ? button('auth-mode','Forgot password?','forgot','plain') : '')+'</div>';
+  renderAuthCard(mode==='login'?labelForRole[state.role]+' sign in':title,summary,form('auth',fields,label)+links);
+}
+function renderAuthCard(title,summary,content){
+  app.innerHTML='<main class="auth"><section class="auth-art">'+brand()+'<div><span class="auth-kicker">CAMPUS LIBRARY</span><h1>A little curiosity goes a long way.</h1><p>Discover your next read and keep track of everything you borrow.</p></div><div class="hero-shelves" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></section><section class="auth-main"><div class="auth-card"><h2>'+title+'</h2><p>'+summary+'</p>'+content+'</div></section></main>';
 }
 const studentNav=[['catalog','Book Catalog','catalog'],['overview','Overview','overview'],['loans','My Loans','loan'],['reservations','Reservations','calendar'],['fines','Fines','coins'],['wishlist','Wishlist','heart']];
 const staffNav=[['overview','Overview','overview'],['catalog','Book Catalog','catalog'],['circulation','Circulation','loan'],['fines','Fines','coins'],['wishlist','Book Requests','heart']];
@@ -179,7 +191,7 @@ async function signIn(path,body){
 async function signOut(everywhere=false){
   await api(everywhere?'/logout-all':'/logout','POST');
   if(modal.open)modal.close();
-  state.user=null;state.mode='login';auth();
+  state.user=null;state.mode='role';state.role='';auth();
 }
 let scanning;
 function stopScan(){
@@ -226,7 +238,8 @@ const actions={
   close:()=>modal.close(),
   theme:()=>{state.theme=state.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=state.theme;localStorage.setItem('campus-theme',state.theme);return load();},
   'auth-mode':id=>{state.mode=id;auth();},
-  demo:id=>signIn('/login',{email:id+'@campus.test',password:'CampusDemo!26'}),
+  'auth-role':id=>{state.role=id;state.mode='login';auth();},
+  'auth-back':()=>{if(state.mode==='reset') history.replaceState({},'','/');state.mode=['register','forgot'].includes(state.mode)?'login':'role';auth();},
   display:id=>{state.display=id;return load();},
   tab:id=>{state.tab=id;state.query=new URLSearchParams();if(id==='recent')state.query.set('sort','recent');if(id==='recommended')state.query.set('recommended','1');return load();},
   clear:()=>{for(const key of ['q','category','year','available','page'])state.query.delete(key);return load();},
@@ -240,7 +253,7 @@ const actions={
     for(const [key,value] of Object.entries(values))if(value && target.form.elements[key])target.form.elements[key].value=value;
     notice('Book details loaded.');
   },
-  issue:()=>dialog('Issue a book',form('issue',field('Student roll number','roll',state.config.demo?'CL24017':'')+'<div class="inline-form isbn-line">'+field('Book ISBN','isbn')+button('scan','Scan barcode')+'</div>','Issue book')),
+  issue:()=>dialog('Issue a book',form('issue',field('Student roll number','roll','')+'<div class="inline-form isbn-line">'+field('Book ISBN','isbn')+button('scan','Scan barcode')+'</div>','Issue book')),
   scan:(id,target)=>scan(target,false),
   'scan-return':(id,target)=>scan(target,true),
   return:id=>dialog('Return a book',form('return',select('Book condition','condition',[['good','Good condition'],['damaged','Damaged (+₹100)'],['lost','Lost (+₹300)']]),'Confirm return',id)),
@@ -260,10 +273,10 @@ const actions={
 };
 const forms={
   auth:async body=>{
-    if(['login','register'].includes(state.mode))return signIn('/'+state.mode,body);
+    if(['login','register'].includes(state.mode))return signIn('/'+state.mode,{...body,role:state.role});
     if(state.mode==='forgot')return notice((await api('/forgot','POST',body)).message);
     await api('/reset','POST',{...body,token:resetToken});
-    history.replaceState({},'','/');state.mode='login';auth();notice('Password updated.');
+    history.replaceState({},'','/');state.mode='login';state.role='student';auth();notice('Password updated.');
   },
   search:body=>{if(body.q.trim())state.query.set('q',body.q.trim());else state.query.delete('q');state.query.delete('page');return load();},
   filters:body=>{for(const key of ['category','year','available','sort']){if(body[key])state.query.set(key,body[key]);else state.query.delete(key);}state.query.delete('page');return load();},

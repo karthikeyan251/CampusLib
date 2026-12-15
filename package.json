@@ -1,0 +1,19 @@
+{
+    "name":  "campuslib",
+    "version":  "1.0.0",
+    "private":  true,
+    "type":  "module",
+    "engines":  {
+                    "node":  "\u003e=24"
+                },
+    "scripts":  {
+                    "start":  "node --env-file-if-exists=.env server.mjs",
+                    "test":  "node --test",
+                    "demo":  "node --env-file=.env.example --env-file-if-exists=.env server.mjs"
+                },
+    "dependencies":  {
+                         "bcryptjs":  "^3.0.2",
+                         "node-cron":  "^4.2.1",
+                         "nodemailer":  "^7.0.0"
+                     }
+}

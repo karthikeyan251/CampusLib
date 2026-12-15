@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: campuslib-demo
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/config
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: HOST
+        value: 0.0.0.0
+      - key: DEMO
+        value: "1"
+      - key: DB_PATH
+        value: ":memory:"
+      - key: SECURE_COOKIES
+        value: "1"
+      - key: JWT_SECRET
+        generateValue: true
